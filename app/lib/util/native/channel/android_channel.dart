@@ -130,6 +130,43 @@ Future<void> trustTvKeyboardClientAndroid(String ip) async {
   }
 }
 
+Future<bool> launchTvKeyboardAndroid({
+  required String tvIp,
+  required int tvPort,
+  required String tvAlias,
+  String? tvPin,
+}) async {
+  try {
+    return await _methodChannel.invokeMethod<bool>('launchTvKeyboard', {
+          'tvIp': tvIp,
+          'tvPort': tvPort,
+          'tvAlias': tvAlias,
+          'tvPin': tvPin,
+        }) ??
+        false;
+  } catch (e) {
+    _logger.warning('Could not launch TV keyboard', e);
+    return false;
+  }
+}
+
+typedef TvKeyboardLaunchHandler = Future<void> Function(Map<String, dynamic> launch);
+
+Future<void> setupTvKeyboardLaunchHandlerAndroid(TvKeyboardLaunchHandler handler) async {
+  _methodChannel.setMethodCallHandler((call) async {
+    if (call.method != 'tvKeyboardLaunch' || call.arguments is! Map) return;
+    await handler((call.arguments as Map).cast<String, dynamic>());
+  });
+  try {
+    final pending = await _methodChannel.invokeMethod<List>('drainTvKeyboardLaunches') ?? const [];
+    for (final item in pending) {
+      if (item is Map) await handler(item.cast<String, dynamic>());
+    }
+  } catch (e) {
+    _logger.warning('Could not drain pending TV keyboard launches', e);
+  }
+}
+
 /// Native keep-alive diagnostics: which locks the foreground service currently
 /// holds (fgs = service running, multicast / wake / wifi = locks held).
 /// Used by the TV debug line on the receive page.

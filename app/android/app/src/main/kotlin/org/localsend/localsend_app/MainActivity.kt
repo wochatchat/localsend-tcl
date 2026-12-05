@@ -47,6 +47,9 @@ private const val API_LEVEL_ANDROID_17 = 37
 class MainActivity : FlutterActivity() {
     private var pendingResult: MethodChannel.Result? = null
     private var keepAliveWindow = false
+    private var localsendChannel: MethodChannel? = null
+    private var tvKeyboardHandlerReady = false
+    private val pendingTvKeyboardLaunches = mutableListOf<Map<String, Any?>>()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         keepAliveWindow = savedInstanceState?.getBoolean(EXTRA_KEEP_ALIVE_WINDOW)
@@ -57,6 +60,22 @@ class MainActivity : FlutterActivity() {
             configureKeepAliveWindow()
         } else {
             restoreFullScreenWindow()
+        }
+        handleTvKeyboardLaunch(intent)
+    }
+
+    private fun handleTvKeyboardLaunch(intent: Intent?) {
+        val tvIp = intent?.getStringExtra(EXTRA_TV_KEYBOARD_IP) ?: return
+        val result = mapOf<String, Any?>(
+            "tvIp" to tvIp,
+            "tvPort" to intent.getIntExtra(EXTRA_TV_KEYBOARD_PORT, 53318),
+            "tvAlias" to intent.getStringExtra(EXTRA_TV_KEYBOARD_ALIAS),
+            "tvPin" to intent.getStringExtra(EXTRA_TV_KEYBOARD_PIN),
+        )
+        if (tvKeyboardHandlerReady) {
+            localsendChannel?.invokeMethod("tvKeyboardLaunch", result)
+        } else {
+            pendingTvKeyboardLaunches.add(result)
         }
     }
 
@@ -112,6 +131,7 @@ class MainActivity : FlutterActivity() {
 
     override fun onNewIntent(intent: Intent) {
         setIntent(intent)
+        handleTvKeyboardLaunch(intent)
         if (intent.getBooleanExtra(EXTRA_KEEP_ALIVE_WINDOW, false)) {
             keepAliveWindow = true
             configureKeepAliveWindow()
@@ -165,6 +185,10 @@ class MainActivity : FlutterActivity() {
         var activityInForeground: Boolean = false
 
         const val EXTRA_KEEP_ALIVE_WINDOW = "org.localsend.localsend_app.KEEP_ALIVE_WINDOW"
+        const val EXTRA_TV_KEYBOARD_IP = "org.localsend.localsend_app.TV_KEYBOARD_IP"
+        const val EXTRA_TV_KEYBOARD_PORT = "org.localsend.localsend_app.TV_KEYBOARD_PORT"
+        const val EXTRA_TV_KEYBOARD_ALIAS = "org.localsend.localsend_app.TV_KEYBOARD_ALIAS"
+        const val EXTRA_TV_KEYBOARD_PIN = "org.localsend.localsend_app.TV_KEYBOARD_PIN"
 
         fun withNewEngine(): NewEngineIntentBuilder {
             return NewEngineIntentBuilder(MainActivity::class.java)
@@ -177,10 +201,11 @@ class MainActivity : FlutterActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
-        MethodChannel(
+        localsendChannel = MethodChannel(
             flutterEngine.dartExecutor.binaryMessenger,
             CHANNEL
-        ).setMethodCallHandler { call, result ->
+        )
+        localsendChannel!!.setMethodCallHandler { call, result ->
             when (call.method) {
                 "pickDirectory" -> {
                     pendingResult = result
@@ -275,6 +300,35 @@ class MainActivity : FlutterActivity() {
                         LocalSendImeService.trustActiveClient(ip)
                         result.success(null)
                     }
+                }
+
+                "launchTvKeyboard" -> {
+                    val ip = call.argument<String>("tvIp")
+                    if (ip.isNullOrBlank()) {
+                        result.error("INVALID_ARGUMENT", "Missing TV address", null)
+                    } else {
+                        try {
+                            startActivity(
+                                Intent(this, MainActivity::class.java).apply {
+                                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                                    putExtra(EXTRA_TV_KEYBOARD_IP, ip)
+                                    putExtra(EXTRA_TV_KEYBOARD_PORT, call.argument<Int>("tvPort") ?: 53318)
+                                    putExtra(EXTRA_TV_KEYBOARD_ALIAS, call.argument<String>("tvAlias"))
+                                    putExtra(EXTRA_TV_KEYBOARD_PIN, call.argument<String>("tvPin"))
+                                },
+                            )
+                            result.success(true)
+                        } catch (e: Exception) {
+                            result.error("LAUNCH_FAILED", e.message ?: "Could not launch TV keyboard", null)
+                        }
+                    }
+                }
+
+                "drainTvKeyboardLaunches" -> {
+                    tvKeyboardHandlerReady = true
+                    val launches = pendingTvKeyboardLaunches.toList()
+                    pendingTvKeyboardLaunches.clear()
+                    result.success(launches)
                 }
 
                 "keepAliveStatus" -> {

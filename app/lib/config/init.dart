@@ -30,6 +30,8 @@ import 'package:localsend_app/util/native/autostart_helper.dart';
 import 'package:localsend_app/util/native/cache_helper.dart';
 import 'package:localsend_app/util/native/channel/android_channel.dart';
 import 'package:localsend_app/util/native/context_menu_helper.dart';
+import 'package:localsend_app/util/tv_input_helper.dart';
+import 'package:localsend_app/pages/tv_keyboard_page.dart';
 import 'package:localsend_app/util/native/cross_file_converters.dart';
 import 'package:localsend_app/util/native/device_info_helper.dart';
 import 'package:localsend_app/util/native/exit_helper.dart';
@@ -41,6 +43,7 @@ import 'package:localsend_app/util/ui/dynamic_colors.dart';
 import 'package:localsend_app/util/ui/snackbar.dart';
 import 'package:localsend_app/widget/dialogs/local_network_dialog.dart';
 import 'package:localsend_isolates/isolate.dart';
+import 'package:localsend_isolates/model/device.dart';
 import 'package:localsend_isolates/model/dto/file_dto.dart';
 import 'package:localsend_isolates/model/dto/multicast_dto.dart';
 import 'package:localsend_isolates/rust/api/logging.dart' as rust_logging;
@@ -204,6 +207,30 @@ StreamSubscription? _sharedMediaSubscription;
 /// Will be called when home page has been initialized
 Future<void> postInit(BuildContext context, Ref ref, bool appStart) async {
   await updateSystemOverlayStyle(context);
+
+  if (checkPlatform([TargetPlatform.android])) {
+    await setupTvKeyboardLaunchHandlerAndroid((launch) async {
+      final ip = launch['tvIp'];
+      if (ip is! String || ip.isEmpty || !context.mounted) return;
+      final port = launch['tvPort'];
+      final alias = launch['tvAlias'];
+      final pin = launch['tvPin'];
+      final device = Device(
+        signalingId: null,
+        ip: ip,
+        version: '',
+        port: port is int ? port : -1,
+        https: false,
+        fingerprint: '',
+        alias: alias is String && alias.isNotEmpty ? alias : 'TV',
+        deviceModel: null,
+        deviceType: DeviceType.desktop,
+        download: false,
+        channels: const [],
+      );
+      await context.push(() => TvKeyboardPage(initialDevice: device, initialPin: pin is String ? pin : null));
+    });
+  }
 
   if (checkPlatform([TargetPlatform.android])) {
     final keepAliveWindow = await isKeepAliveWindowAndroid;

@@ -27,8 +27,9 @@ const _uuid = Uuid();
 
 class TvKeyboardPage extends StatefulWidget {
   final Device? initialDevice;
+  final String? initialPin;
 
-  const TvKeyboardPage({this.initialDevice, super.key});
+  const TvKeyboardPage({this.initialDevice, this.initialPin, super.key});
 
   @override
   State<TvKeyboardPage> createState() => _TvKeyboardPageState();
@@ -59,6 +60,9 @@ class _TvKeyboardPageState extends State<TvKeyboardPage> {
     _device = widget.initialDevice;
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       await _loadSavedPins();
+      if (widget.initialDevice != null && widget.initialPin != null && widget.initialPin!.isNotEmpty) {
+        _pinPreferences[_deviceKey(widget.initialDevice!)] = widget.initialPin!;
+      }
       _pinsLoaded = true;
       if (!mounted) return;
       if (_device != null) {

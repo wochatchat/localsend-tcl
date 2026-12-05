@@ -27,6 +27,7 @@ import 'package:localsend_app/provider/tv_provider.dart';
 import 'package:localsend_app/util/native/directories.dart';
 import 'package:localsend_app/util/native/channel/android_channel.dart';
 import 'package:localsend_app/util/native/platform_check.dart';
+import 'package:localsend_app/util/tv_input_protocol.dart';
 import 'package:localsend_app/util/ui/snackbar.dart';
 import 'package:localsend_app/util/native/tray_helper.dart';
 import 'package:localsend_app/widget/dialogs/open_file_dialog.dart';
@@ -94,6 +95,24 @@ class ReceiveController {
     // self-reported fingerprint in the JSON payload which is only used as fallback
     // when encryption is disabled.
     final senderFingerprint = event.certFingerprint ?? event.info.fingerprint;
+
+    final tvInputRequest = decodeTvInputRequest(event.files.values);
+    if (tvInputRequest != null && tvInputRequest['tv'] == senderFingerprint) {
+      final launched = checkPlatform([TargetPlatform.android]) &&
+          await launchTvKeyboardAndroid(
+            tvIp: event.ip,
+            tvPort: 53318,
+            tvAlias: event.info.alias,
+            tvPin: tvInputRequest['pin'] as String?,
+          );
+      _logger.info('TV keyboard launch requested: $launched (${event.info.alias})');
+      _answerControlRequest(
+        sessionId: sessionId,
+        destinationDirectory: destinationDir,
+        cacheDirectory: cacheDir,
+      );
+      return;
+    }
 
     _logger.info('Session Id: $sessionId');
     _logger.info('Destination Directory: $destinationDir');
@@ -244,6 +263,25 @@ class ReceiveController {
 
     // ignore: use_build_context_synchronously, unawaited_futures
     Routerino.context.push(() => ReceivePage(receiveProvider));
+  }
+
+  void _answerControlRequest({
+    required String sessionId,
+    required String destinationDirectory,
+    required String cacheDirectory,
+  }) {
+    server.ref.redux(parentIsolateProvider).dispatch(
+          IsolateHttpServerPrepareUploadDecisionAction(
+            config: HttpServerReceiveConfig(
+              sessionId: sessionId,
+              fileNameMap: {},
+              destinationDirectory: destinationDirectory,
+              cacheDirectory: cacheDirectory,
+              saveToGallery: false,
+              androidSdkInt: server.ref.read(deviceInfoProvider).androidSdkInt,
+            ),
+          ),
+        );
   }
 
   /// An accepted file started being uploaded.
