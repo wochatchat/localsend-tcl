@@ -3,7 +3,16 @@ import 'dart:convert';
 import 'package:localsend_app/util/message_preview.dart';
 import 'package:localsend_isolates/model/dto/file_dto.dart';
 
+const tvInputRequestFileName = '.localsend-tv-keyboard-request.txt';
+const _legacyTvInputRequestFileName = '.localsend-tv-keyboard-request';
 const _requestPrefix = '\u0000LOCAL_SEND_TV_KEYBOARD_REQUEST:';
+
+bool _isTvInputRequestFile(FileDto file) {
+  // Older builds used the extensionless name. Keep accepting it because the
+  // request body is still authenticated by the sender certificate/fingerprint
+  // in ReceiveController.
+  return file.fileName == tvInputRequestFileName || file.fileName == _legacyTvInputRequestFileName;
+}
 
 Map<String, dynamic>? _decodeRequest(String? preview) {
   if (preview == null || !preview.startsWith(_requestPrefix)) return null;
@@ -33,7 +42,12 @@ String encodeTvInputRequest({
 }
 
 Map<String, dynamic>? decodeTvInputRequest(Iterable<FileDto> files) {
-  final value = _decodeRequest(extractMessagePreview(files));
+  final requestFiles = files.where(_isTvInputRequestFile).toList(growable: false);
+  if (requestFiles.length != 1 || files.length != 1) return null;
+  final file = requestFiles.single;
+  final preview = file.preview;
+  if (preview == null || file.size > maxMessagePreviewBytes || !isMessagePreviewWithinLimit(preview)) return null;
+  final value = _decodeRequest(preview);
   if (value?['v'] != 1 ||
       value?['id'] is! String ||
       value?['field'] is! String ||

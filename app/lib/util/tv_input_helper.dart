@@ -38,7 +38,7 @@ Future<bool> requestPhoneKeyboard({
         target: phone,
         files: [
           CrossFile(
-            name: '.localsend-tv-keyboard-request',
+            name: tvInputRequestFileName,
             fileType: FileType.text,
             size: bytes.length,
             thumbnail: null,
