@@ -26,7 +26,7 @@ import java.util.Locale
  */
 object TvInputDiagnosticLog {
     private const val DISPLAY_NAME = "tv-keyboard-diagnostic.log"
-    private const val RELATIVE_PATH = "${Environment.DIRECTORY_DOWNLOADS}/LocalSend/"
+    private val relativePath = "${Environment.DIRECTORY_DOWNLOADS}/LocalSend/"
     private const val MAX_BYTES = 512L * 1024L
     private const val MIME_TYPE = "text/plain"
 
@@ -80,7 +80,7 @@ object TvInputDiagnosticLog {
             MediaStore.Downloads.EXTERNAL_CONTENT_URI,
             arrayOf(BaseColumns._ID),
             "${MediaStore.MediaColumns.DISPLAY_NAME}=? AND ${MediaStore.MediaColumns.RELATIVE_PATH}=?",
-            arrayOf(DISPLAY_NAME, RELATIVE_PATH),
+            arrayOf(DISPLAY_NAME, relativePath),
             null,
         )?.use { cursor ->
             if (!cursor.moveToFirst()) {
@@ -99,7 +99,7 @@ object TvInputDiagnosticLog {
             ContentValues().apply {
                 put(MediaStore.MediaColumns.DISPLAY_NAME, DISPLAY_NAME)
                 put(MediaStore.MediaColumns.MIME_TYPE, MIME_TYPE)
-                put(MediaStore.MediaColumns.RELATIVE_PATH, RELATIVE_PATH)
+                put(MediaStore.MediaColumns.RELATIVE_PATH, relativePath)
             },
         ) ?: throw IOException("Could not create diagnostic log")
 
