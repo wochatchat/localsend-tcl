@@ -3,6 +3,7 @@ import 'package:localsend_app/config/theme.dart';
 import 'package:localsend_app/gen/strings.g.dart';
 import 'package:localsend_app/provider/network/nearby_devices_provider.dart';
 import 'package:localsend_app/provider/tv_provider.dart';
+import 'package:localsend_app/util/tv_input_diagnostic_log.dart';
 import 'package:localsend_app/util/tv_input_helper.dart';
 import 'package:localsend_isolates/model/device.dart';
 import 'package:refena_flutter/refena_flutter.dart';
@@ -35,7 +36,11 @@ class _TextFieldTvState extends State<TextFieldTv> with Refena {
         .values
         .where((device) => device.deviceType == DeviceType.mobile && device.ip != null)
         .toList();
-    if (!mounted || phones.isEmpty) return;
+    await writeTvInputDiagnosticLog('tv_phone_candidates', fields: {'count': phones.length, 'hasSelectedDevice': phones.length == 1});
+    if (!mounted || phones.isEmpty) {
+      await writeTvInputDiagnosticLog('tv_request_rejected', fields: {'reason': 'no_phone_candidate'});
+      return;
+    }
 
     final phone = phones.length == 1
         ? phones.first
@@ -52,8 +57,12 @@ class _TextFieldTvState extends State<TextFieldTv> with Refena {
               ],
             ),
           );
-    if (phone == null || !mounted) return;
+    if (phone == null || !mounted) {
+      await writeTvInputDiagnosticLog('tv_request_rejected', fields: {'reason': 'phone_selection_cancelled'});
+      return;
+    }
 
+    await writeTvInputDiagnosticLog('tv_phone_selected', fields: {'phoneIp': phone.ip, 'phoneAlias': phone.alias});
     await requestPhoneKeyboard(
       ref: ref,
       phone: phone,

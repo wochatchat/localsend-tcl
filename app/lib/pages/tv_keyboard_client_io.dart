@@ -1,6 +1,8 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:localsend_app/util/tv_input_diagnostic_log.dart';
+
 class KeyboardUnauthorized implements Exception {}
 
 class KeyboardClient {
@@ -44,7 +46,17 @@ class KeyboardClient {
     final formattedHost = ip.contains(':') ? '[$ip]' : ip;
     final query = pin == null ? '' : '?pin=${Uri.encodeQueryComponent(pin!)}';
     final uri = Uri.parse('http://$formattedHost:53318$path$query');
-    final request = await _http.openUrl(method, uri).timeout(const Duration(seconds: 3));
+    await writeTvInputDiagnosticLog('phone_keyboard_http_begin', fields: {'method': method, 'path': path, 'tvIp': host});
+    late final HttpClientRequest request;
+    try {
+      request = await _http.openUrl(method, uri).timeout(const Duration(seconds: 3));
+    } catch (e) {
+      await writeTvInputDiagnosticLog(
+        'phone_keyboard_http_failed',
+        fields: {'method': method, 'path': path, 'tvIp': host, 'errorType': e.runtimeType},
+      );
+      rethrow;
+    }
     if (body != null) {
       final bytes = utf8.encode(jsonEncode(body));
       request.headers.contentType = ContentType('application', 'json', charset: 'utf-8');
@@ -55,6 +67,10 @@ class KeyboardClient {
     }
     final response = await request.close().timeout(const Duration(seconds: 4));
     final raw = await utf8.decoder.bind(response).join();
+    await writeTvInputDiagnosticLog(
+      'phone_keyboard_http_response',
+      fields: {'method': method, 'path': path, 'tvIp': host, 'status': response.statusCode},
+    );
     if (response.statusCode == HttpStatus.unauthorized) throw KeyboardUnauthorized();
     if (response.statusCode < 200 || response.statusCode >= 300) throw HttpException('HTTP ${response.statusCode}');
     final decoded = jsonDecode(raw);

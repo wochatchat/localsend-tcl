@@ -412,6 +412,7 @@ class Translations$troubleshootPage$en {
   late final Translations$troubleshootPage$firewall$en firewall = Translations$troubleshootPage$firewall$en.internal(_root);
   late final Translations$troubleshootPage$noDiscovery$en noDiscovery = Translations$troubleshootPage$noDiscovery$en.internal(_root);
   late final Translations$troubleshootPage$noConnection$en noConnection = Translations$troubleshootPage$noConnection$en.internal(_root);
+  late final Translations$troubleshootPage$tvInputLog$en tvInputLog = Translations$troubleshootPage$tvInputLog$en.internal(_root);
 }
 
 // Path: networkInterfacesPage
@@ -1436,6 +1437,19 @@ class Translations$troubleshootPage$noDiscovery$en {
   /// en: 'Please make sure that all devices are on the same Wi-Fi network and share the same configuration (port, multicast address, encryption). You can try to type the IP address of the target device manually. If this works, consider adding this device to the favorites so it can be automatically discovered in the future.'
   String get solution =>
       'Please make sure that all devices are on the same Wi-Fi network and share the same configuration (port, multicast address, encryption). You can try to type the IP address of the target device manually. If this works, consider adding this device to the favorites so it can be automatically discovered in the future.';
+}
+
+// Path: troubleshootPage.tvInputLog
+class Translations$troubleshootPage$tvInputLog$en {
+  Translations$troubleshootPage$tvInputLog$en.internal(this._root);
+
+  final Translations _root; // ignore: unused_field
+
+  String get title => 'TV keyboard diagnostics';
+  String get body => 'The TV keyboard handoff writes a redacted connection log here. Reproduce the problem once, then send this file for analysis.';
+  String path({required Object path}) => 'Log location: ${path}';
+  String get copyPath => 'Copy path';
+  String get copied => 'Log path copied to clipboard';
 }
 
 // Path: troubleshootPage.noConnection

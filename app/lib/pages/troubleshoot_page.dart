@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:localsend_app/gen/strings.g.dart';
+import 'package:localsend_app/pages/troubleshoot_tv_input_log_card.dart';
 import 'package:localsend_app/provider/settings_provider.dart';
 import 'package:localsend_app/util/native/cmd_helper.dart';
 import 'package:localsend_app/util/native/macos_channel.dart' as macos_channel;
@@ -62,6 +63,7 @@ class TroubleshootPage extends StatelessWidget {
             symptomText: t.troubleshootPage.noConnection.symptom,
             solutionText: t.troubleshootPage.noConnection.solution,
           ),
+          if (checkPlatform([TargetPlatform.android])) const TvInputDiagnosticLogCard(),
         ],
       ),
     );

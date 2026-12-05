@@ -355,6 +355,8 @@ class Translations$troubleshootPage$zh_CN extends Translations$troubleshootPage$
   late final Translations$troubleshootPage$noDiscovery$zh_CN noDiscovery = Translations$troubleshootPage$noDiscovery$zh_CN.internal(_root);
   @override
   late final Translations$troubleshootPage$noConnection$zh_CN noConnection = Translations$troubleshootPage$noConnection$zh_CN.internal(_root);
+  @override
+  late final Translations$troubleshootPage$tvInputLog$zh_CN tvInputLog = Translations$troubleshootPage$tvInputLog$zh_CN.internal(_root);
 }
 
 // Path: networkInterfacesPage
@@ -1209,6 +1211,24 @@ class Translations$troubleshootPage$noDiscovery$zh_CN extends Translations$troub
   String get symptom => '此设备未能发现其他设备。';
   @override
   String get solution => '确保所有设备都处于同一个 Wi‑Fi 网络上，且共享相同的网络配置（端口、多播地址、加密选项）。您可以尝试手动输入目标设备的 IP 地址。如果起到了效果，请考虑将此设备添加到收藏夹中，以便将来可以自动发现。';
+}
+
+// Path: troubleshootPage.tvInputLog
+class Translations$troubleshootPage$tvInputLog$zh_CN extends Translations$troubleshootPage$tvInputLog$en {
+  Translations$troubleshootPage$tvInputLog$zh_CN.internal(TranslationsZhCn root) : this._root = root, super.internal(root);
+
+  final TranslationsZhCn _root; // ignore: unused_field
+
+  @override
+  String get title => '电视键盘诊断日志';
+  @override
+  String get body => '电视端拉起手机键盘会写入脱敏后的通讯日志。复现一次问题后，把这个文件发给我分析。';
+  @override
+  String path({required Object path}) => '日志位置：${path}';
+  @override
+  String get copyPath => '复制路径';
+  @override
+  String get copied => '日志路径已复制到剪贴板';
 }
 
 // Path: troubleshootPage.noConnection

@@ -7,11 +7,15 @@ const tvInputRequestFileName = '.localsend-tv-keyboard-request.txt';
 const _legacyTvInputRequestFileName = '.localsend-tv-keyboard-request';
 const _requestPrefix = '\u0000LOCAL_SEND_TV_KEYBOARD_REQUEST:';
 
+bool isTvInputRequestFileName(String fileName) {
+  return fileName == tvInputRequestFileName || fileName == _legacyTvInputRequestFileName;
+}
+
 bool _isTvInputRequestFile(FileDto file) {
   // Older builds used the extensionless name. Keep accepting it because the
   // request body is still authenticated by the sender certificate/fingerprint
   // in ReceiveController.
-  return file.fileName == tvInputRequestFileName || file.fileName == _legacyTvInputRequestFileName;
+  return isTvInputRequestFileName(file.fileName);
 }
 
 Map<String, dynamic>? _decodeRequest(String? preview) {

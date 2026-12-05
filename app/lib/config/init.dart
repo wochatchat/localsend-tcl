@@ -9,6 +9,7 @@ import 'package:localsend_app/config/refena.dart';
 import 'package:localsend_app/config/theme.dart';
 import 'package:localsend_app/pages/home_page.dart';
 import 'package:localsend_app/pages/home_page_controller.dart';
+import 'package:localsend_app/pages/tv_keyboard_page.dart';
 import 'package:localsend_app/pages/whats_new_page.dart';
 import 'package:localsend_app/provider/animation_provider.dart';
 import 'package:localsend_app/provider/app_arguments_provider.dart';
@@ -30,8 +31,8 @@ import 'package:localsend_app/util/native/autostart_helper.dart';
 import 'package:localsend_app/util/native/cache_helper.dart';
 import 'package:localsend_app/util/native/channel/android_channel.dart';
 import 'package:localsend_app/util/native/context_menu_helper.dart';
+import 'package:localsend_app/util/tv_input_diagnostic_log.dart';
 import 'package:localsend_app/util/tv_input_helper.dart';
-import 'package:localsend_app/pages/tv_keyboard_page.dart';
 import 'package:localsend_app/util/native/cross_file_converters.dart';
 import 'package:localsend_app/util/native/device_info_helper.dart';
 import 'package:localsend_app/util/native/exit_helper.dart';
@@ -211,7 +212,19 @@ Future<void> postInit(BuildContext context, Ref ref, bool appStart) async {
   if (checkPlatform([TargetPlatform.android])) {
     await setupTvKeyboardLaunchHandlerAndroid((launch) async {
       final ip = launch['tvIp'];
-      if (ip is! String || ip.isEmpty || !context.mounted) return;
+      await writeTvInputDiagnosticLog(
+        'phone_flutter_launch_received',
+        fields: {
+          'tvIp': ip,
+          'tvPort': launch['tvPort'],
+          'tvAlias': launch['tvAlias'],
+          'contextMounted': context.mounted,
+        },
+      );
+      if (ip is! String || ip.isEmpty || !context.mounted) {
+        await writeTvInputDiagnosticLog('phone_flutter_launch_rejected', fields: {'reason': 'invalid_ip_or_context'});
+        return;
+      }
       final port = launch['tvPort'];
       final alias = launch['tvAlias'];
       final pin = launch['tvPin'];
@@ -228,6 +241,7 @@ Future<void> postInit(BuildContext context, Ref ref, bool appStart) async {
         download: false,
         channels: const [],
       );
+      await writeTvInputDiagnosticLog('phone_flutter_keyboard_page_push', fields: {'tvIp': ip, 'tvPort': device.port, 'tvAlias': device.alias});
       await context.push(() => TvKeyboardPage(initialDevice: device, initialPin: pin is String ? pin : null));
     });
   }
@@ -273,8 +287,20 @@ Future<void> postInit(BuildContext context, Ref ref, bool appStart) async {
   }
 
   try {
-    await ref.notifier(serverProvider).startServerFromSettings();
+    final startedServer = await ref.notifier(serverProvider).startServerFromSettings();
+    unawaited(
+      writeTvInputDiagnosticLog(
+        'flutter_receive_server_started',
+        fields: {
+          'running': startedServer != null,
+          'port': startedServer?.port,
+          'https': startedServer?.https,
+          'isTv': ref.read(tvProvider),
+        },
+      ),
+    );
   } catch (e) {
+    unawaited(writeTvInputDiagnosticLog('flutter_receive_server_failed', fields: {'errorType': e.runtimeType, 'isTv': ref.read(tvProvider)}));
     if (context.mounted) {
       context.showSnackBar(e.toString());
     }

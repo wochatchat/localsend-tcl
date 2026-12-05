@@ -130,6 +130,26 @@ Future<void> trustTvKeyboardClientAndroid(String ip) async {
   }
 }
 
+/// Appends one redacted TV keyboard diagnostic line to the user-visible log.
+Future<String?> appendTvInputDiagnosticLog(String line) async {
+  try {
+    return await _methodChannel.invokeMethod<String>('appendTvInputDiagnosticLog', {'line': line});
+  } catch (e) {
+    _logger.warning('Could not write TV input diagnostic log', e);
+    return null;
+  }
+}
+
+/// Returns the documented location of the TV keyboard diagnostic log.
+Future<String?> tvInputDiagnosticLogPathAndroid() async {
+  try {
+    return await _methodChannel.invokeMethod<String>('tvInputDiagnosticLogPath');
+  } catch (e) {
+    _logger.warning('Could not get TV input diagnostic log path', e);
+    return null;
+  }
+}
+
 Future<bool> launchTvKeyboardAndroid({
   required String tvIp,
   required int tvPort,

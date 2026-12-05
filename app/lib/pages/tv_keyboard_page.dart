@@ -5,15 +5,16 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:localsend_app/gen/strings.g.dart';
 import 'package:localsend_app/model/cross_file.dart';
+import 'package:localsend_app/pages/tv_keyboard_client.dart';
 import 'package:localsend_app/provider/network/nearby_devices_provider.dart';
 import 'package:localsend_app/provider/network/scan_facade.dart';
 import 'package:localsend_app/provider/network/send_provider.dart';
-import 'package:localsend_app/pages/tv_keyboard_client.dart';
-import 'package:localsend_app/widget/dialogs/message_input_dialog.dart';
-import 'package:localsend_app/widget/dialogs/pin_dialog.dart';
 import 'package:localsend_app/provider/selection/selected_sending_files_provider.dart';
 import 'package:localsend_app/util/native/channel/android_channel.dart' as android_channel;
+import 'package:localsend_app/widget/dialogs/message_input_dialog.dart';
+import 'package:localsend_app/widget/dialogs/pin_dialog.dart';
 import 'package:localsend_app/util/native/cross_file_converters.dart';
+import 'package:localsend_app/util/tv_input_diagnostic_log.dart';
 import 'package:localsend_app/widget/responsive_list_view.dart';
 import 'package:localsend_isolates/model/device.dart';
 import 'package:localsend_isolates/model/file_type.dart';
@@ -98,7 +99,11 @@ class _TvKeyboardPageState extends State<TvKeyboardPage> {
 
   Future<void> _connect(Device device, {bool allowPinPrompt = true}) async {
     final ip = device.ip;
-    if (ip == null) return;
+    if (ip == null) {
+      await writeTvInputDiagnosticLog('phone_keyboard_connect_rejected', fields: {'reason': 'missing_tv_ip'});
+      return;
+    }
+    await writeTvInputDiagnosticLog('phone_keyboard_connect_begin', fields: {'tvIp': ip, 'tvPort': _keyboardPort, 'tvAlias': device.alias});
     setState(() {
       _device = device;
       _status = _KeyboardStatus.connecting;
@@ -109,14 +114,17 @@ class _TvKeyboardPageState extends State<TvKeyboardPage> {
     _client.pin = _pinPreferences[_deviceKey(device)];
 
     try {
-      await _client.state();
+      final state = await _client.state();
+      await writeTvInputDiagnosticLog('phone_keyboard_state_ok', fields: {'tvIp': ip, 'visible': state['visible'], 'clients': state['clients']});
       await _sync();
       if (mounted) {
         setState(() => _status = _KeyboardStatus.connected);
         _focusNode.requestFocus();
       }
+      await writeTvInputDiagnosticLog('phone_keyboard_connected', fields: {'tvIp': ip});
       return;
     } on KeyboardUnauthorized {
+      await writeTvInputDiagnosticLog('phone_keyboard_auth_required', fields: {'tvIp': ip, 'allowPinPrompt': allowPinPrompt});
       if (!allowPinPrompt || !mounted) {
         _setDisconnected(t.tvKeyboardPage.pinFailed);
         return;
@@ -136,8 +144,10 @@ class _TvKeyboardPageState extends State<TvKeyboardPage> {
       final preferences = await SharedPreferences.getInstance();
       await preferences.setString('ls_tv_keyboard_pin_${_deviceKey(device)}', pin);
       _client.pin = pin;
+      await writeTvInputDiagnosticLog('phone_keyboard_pin_entered', fields: {'tvIp': ip});
       await _connect(device, allowPinPrompt: false);
     } catch (e) {
+      await writeTvInputDiagnosticLog('phone_keyboard_connect_failed', fields: {'tvIp': ip, 'errorType': e.runtimeType});
       _setDisconnected(e.toString());
     }
   }

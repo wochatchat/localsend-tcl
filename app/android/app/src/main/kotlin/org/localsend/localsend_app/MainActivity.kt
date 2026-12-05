@@ -61,11 +61,17 @@ class MainActivity : FlutterActivity() {
         } else {
             restoreFullScreenWindow()
         }
+        TvInputDiagnosticLog.append(this, "native_activity_create keepAlive=$keepAliveWindow")
         handleTvKeyboardLaunch(intent)
     }
 
     private fun handleTvKeyboardLaunch(intent: Intent?) {
         val tvIp = intent?.getStringExtra(EXTRA_TV_KEYBOARD_IP) ?: return
+        TvInputDiagnosticLog.append(
+            this,
+            "native_intent_received source=tv_keyboard ip=$tvIp " +
+                "port=${intent.getIntExtra(EXTRA_TV_KEYBOARD_PORT, 53318)} ready=$tvKeyboardHandlerReady",
+        )
         val result = mapOf<String, Any?>(
             "tvIp" to tvIp,
             "tvPort" to intent.getIntExtra(EXTRA_TV_KEYBOARD_PORT, 53318),
@@ -73,9 +79,11 @@ class MainActivity : FlutterActivity() {
             "tvPin" to intent.getStringExtra(EXTRA_TV_KEYBOARD_PIN),
         )
         if (tvKeyboardHandlerReady) {
+            TvInputDiagnosticLog.append(this, "native_intent_dispatch mode=channel")
             localsendChannel?.invokeMethod("tvKeyboardLaunch", result)
         } else {
             pendingTvKeyboardLaunches.add(result)
+            TvInputDiagnosticLog.append(this, "native_intent_queue reason=flutter_channel_not_ready pending=${pendingTvKeyboardLaunches.size}")
         }
     }
 
@@ -131,6 +139,7 @@ class MainActivity : FlutterActivity() {
 
     override fun onNewIntent(intent: Intent) {
         setIntent(intent)
+        TvInputDiagnosticLog.append(this, "native_activity_new_intent action=${intent.action ?: "none"}")
         handleTvKeyboardLaunch(intent)
         if (intent.getBooleanExtra(EXTRA_KEEP_ALIVE_WINDOW, false)) {
             keepAliveWindow = true
@@ -201,6 +210,7 @@ class MainActivity : FlutterActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        TvInputDiagnosticLog.append(this, "native_flutter_engine_configured")
         localsendChannel = MethodChannel(
             flutterEngine.dartExecutor.binaryMessenger,
             CHANNEL
@@ -302,8 +312,22 @@ class MainActivity : FlutterActivity() {
                     }
                 }
 
+                "appendTvInputDiagnosticLog" -> {
+                    val line = call.argument<String>("line")
+                    if (line.isNullOrBlank()) {
+                        result.error("INVALID_ARGUMENT", "Missing diagnostic line", null)
+                    } else {
+                        result.success(TvInputDiagnosticLog.append(this, line))
+                    }
+                }
+
+                "tvInputDiagnosticLogPath" -> {
+                    result.success(TvInputDiagnosticLog.displayPath())
+                }
+
                 "launchTvKeyboard" -> {
                     val ip = call.argument<String>("tvIp")
+                    TvInputDiagnosticLog.append(this, "native_launch_request ip=${ip ?: "missing"} port=${call.argument<Int>("tvPort") ?: 53318}")
                     if (ip.isNullOrBlank()) {
                         result.error("INVALID_ARGUMENT", "Missing TV address", null)
                     } else {
@@ -317,8 +341,10 @@ class MainActivity : FlutterActivity() {
                                     putExtra(EXTRA_TV_KEYBOARD_PIN, call.argument<String>("tvPin"))
                                 },
                             )
+                            TvInputDiagnosticLog.append(this, "native_launch_activity_started")
                             result.success(true)
                         } catch (e: Exception) {
+                            TvInputDiagnosticLog.append(this, "native_launch_activity_failed type=${e.javaClass.simpleName}")
                             result.error("LAUNCH_FAILED", e.message ?: "Could not launch TV keyboard", null)
                         }
                     }
@@ -328,6 +354,7 @@ class MainActivity : FlutterActivity() {
                     tvKeyboardHandlerReady = true
                     val launches = pendingTvKeyboardLaunches.toList()
                     pendingTvKeyboardLaunches.clear()
+                    TvInputDiagnosticLog.append(this, "native_pending_intents_drained count=${launches.size}")
                     result.success(launches)
                 }
 

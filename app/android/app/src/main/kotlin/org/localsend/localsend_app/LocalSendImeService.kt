@@ -108,12 +108,14 @@ class LocalSendImeService : InputMethodService() {
     override fun onCreate() {
         super.onCreate()
         activeService = this
+        TvInputDiagnosticLog.append(this, "ime_service_created keyboardEnabled=${isKeyboardEnabled()}")
         startServerIfNeeded()
     }
 
     override fun onEvaluateFullscreenMode(): Boolean = false
 
     override fun onDestroy() {
+        TvInputDiagnosticLog.append(this, "ime_service_destroyed")
         httpServer?.stop()
         httpServer = null
         if (activeService === this) activeService = null
@@ -121,10 +123,12 @@ class LocalSendImeService : InputMethodService() {
     }
 
     fun trustKeyboardClient(ip: String) {
+        TvInputDiagnosticLog.append(this, "ime_trust_client ip=$ip")
         httpServer?.trustClient(ip)
     }
 
     fun markKeyboardClient(ip: String) {
+        TvInputDiagnosticLog.append(this, "ime_client_state ip=$ip visible=$editorVisible")
         mainHandler.post {
             statusView?.text = getString(R.string.ime_status_connected, ip)
         }
@@ -167,8 +171,10 @@ class LocalSendImeService : InputMethodService() {
             server.start(NanoHTTPD_SOCKET_READ_TIMEOUT, false)
             httpServer = server
             Log.i(TAG, "keyboard http server started on port $KEYBOARD_PORT")
+            TvInputDiagnosticLog.append(this, "ime_http_server_started port=$KEYBOARD_PORT")
         } catch (e: Exception) {
             Log.e(TAG, "failed to start keyboard http server", e)
+            TvInputDiagnosticLog.append(this, "ime_http_server_failed type=${e.javaClass.simpleName}")
         }
     }
 

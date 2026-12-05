@@ -35,6 +35,7 @@ class KeyboardHttpServer(
 
     fun trustClient(ip: String) {
         trustedClients[ip] = System.currentTimeMillis() + CLIENT_TTL_MS
+        TvInputDiagnosticLog.append(ime, "ime_http_client_trusted ip=$ip")
     }
 
     private val writeTimestamps = ConcurrentHashMap<String, ArrayDeque<Long>>()
@@ -44,6 +45,9 @@ class KeyboardHttpServer(
         touchClient(ip)
 
         val path = session.uri
+        if (path == "/kb/state" || path == "/kb/snapshot" || path == "/kb" || path == "/kb/") {
+            TvInputDiagnosticLog.append(ime, "ime_http_request method=${session.method} path=$path ip=$ip")
+        }
         return try {
             when {
                 path == "/kb" || path == "/kb/" -> serveKeyboardPage()
@@ -91,6 +95,7 @@ class KeyboardHttpServer(
 
     private fun serveState(ip: String): Response {
         if (!ime.isKeyboardEnabled()) {
+            TvInputDiagnosticLog.append(ime, "ime_http_state_disabled ip=$ip")
             return json(Response.Status.OK, JSONObject().put("ok", false).put("reason", "disabled"))
         }
         ime.markKeyboardClient(ip)
@@ -99,12 +104,16 @@ class KeyboardHttpServer(
             .put("visible", ime.editorVisible)
             .put("password", ime.isPasswordEditor)
             .put("clients", clientCount())
+        TvInputDiagnosticLog.append(ime, "ime_http_state_ok ip=$ip visible=${ime.editorVisible} clients=${clientCount()}")
         return json(Response.Status.OK, body)
     }
 
     private fun serveSnapshot(): Response {
         val snapshot = ime.readSnapshot()
-            ?: return json(Response.Status.OK, JSONObject().put("ok", false).put("error", "snapshot_unavailable"))
+            ?: run {
+                TvInputDiagnosticLog.append(ime, "ime_http_snapshot_unavailable")
+                return json(Response.Status.OK, JSONObject().put("ok", false).put("error", "snapshot_unavailable"))
+            }
         val body = JSONObject().put("ok", true)
         snapshot.forEach { (key, value) -> body.put(key, value) }
         return json(Response.Status.OK, body)
@@ -210,12 +219,20 @@ class KeyboardHttpServer(
     private fun checkPin(session: IHTTPSession): Boolean {
         val pin = ime.readPin() ?: return true // no PIN configured
         val now = System.currentTimeMillis()
-        val clientIp = session.remoteIpAddress ?: return false
+        val clientIp = session.remoteIpAddress ?: run {
+            TvInputDiagnosticLog.append(ime, "ime_http_auth_failed reason=missing_client_ip")
+            return false
+        }
         val trustedUntil = trustedClients[clientIp]
         if (trustedUntil != null && trustedUntil > now) return true
         if (trustedUntil != null) trustedClients.remove(clientIp)
-        val provided = session.parms["pin"] ?: return false
-        return provided == pin
+        val provided = session.parms["pin"] ?: run {
+            TvInputDiagnosticLog.append(ime, "ime_http_auth_failed ip=$clientIp reason=pin_missing")
+            return false
+        }
+        val accepted = provided == pin
+        if (!accepted) TvInputDiagnosticLog.append(ime, "ime_http_auth_failed ip=$clientIp reason=pin_mismatch")
+        return accepted
     }
 
     private fun checkRateLimit(ip: String): Boolean {

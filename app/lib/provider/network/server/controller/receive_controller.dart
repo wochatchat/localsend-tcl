@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+
 import 'package:collection/collection.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -24,12 +25,13 @@ import 'package:localsend_app/provider/selection/selected_receiving_files_provid
 import 'package:localsend_app/provider/selection/selected_sending_files_provider.dart';
 import 'package:localsend_app/provider/settings_provider.dart';
 import 'package:localsend_app/provider/tv_provider.dart';
-import 'package:localsend_app/util/native/directories.dart';
 import 'package:localsend_app/util/native/channel/android_channel.dart';
+import 'package:localsend_app/util/native/directories.dart';
 import 'package:localsend_app/util/native/platform_check.dart';
+import 'package:localsend_app/util/tv_input_diagnostic_log.dart';
+import 'package:localsend_app/util/native/tray_helper.dart';
 import 'package:localsend_app/util/tv_input_protocol.dart';
 import 'package:localsend_app/util/ui/snackbar.dart';
-import 'package:localsend_app/util/native/tray_helper.dart';
 import 'package:localsend_app/widget/dialogs/open_file_dialog.dart';
 import 'package:localsend_isolates/isolate.dart';
 import 'package:localsend_isolates/model/device.dart';
@@ -83,9 +85,6 @@ class ReceiveController {
       closeSession();
     }
 
-    final settings = server.ref.read(settingsProvider);
-    final destinationDir = settings.destination ?? await getDefaultDestinationDirectory();
-    final cacheDir = await getCacheDirectory();
     final sessionId = event.sessionId;
     final files = {
       for (final entry in event.files.entries) entry.key: entry.value.toDart(),
@@ -95,9 +94,32 @@ class ReceiveController {
     // self-reported fingerprint in the JSON payload which is only used as fallback
     // when encryption is disabled.
     final senderFingerprint = event.certFingerprint ?? event.info.fingerprint;
+    final tvInputRequest = decodeTvInputRequest(files.values);
+    final requestId = tvInputRequest?['id'] as String?;
+    final fingerprintMatch = tvInputRequest?['tv']?.toString().toUpperCase() == senderFingerprint.toUpperCase();
+    final controlFileReceived = files.values.any((file) => isTvInputRequestFileName(file.fileName));
+    if (tvInputRequest != null || controlFileReceived) {
+      unawaited(
+        writeTvInputDiagnosticLog(
+          'phone_prepare_upload_received',
+          fields: {
+            'requestId': requestId,
+            'sessionId': sessionId,
+            'senderIp': event.ip,
+            'senderAlias': event.info.alias,
+            'senderFingerprint': _fingerprintPrefix(senderFingerprint),
+            'fileCount': event.files.length,
+            'controlDecoded': tvInputRequest != null,
+            'fingerprintMatch': fingerprintMatch,
+          },
+        ),
+      );
+    }
 
-    final tvInputRequest = decodeTvInputRequest(event.files.values.map((file) => file.toDart()));
-    if (tvInputRequest != null && tvInputRequest['tv'] == senderFingerprint) {
+    if (tvInputRequest != null && fingerprintMatch) {
+      final settings = server.ref.read(settingsProvider);
+      final destinationDir = settings.destination ?? await getDefaultDestinationDirectory();
+      final cacheDir = await getCacheDirectory();
       final launched = checkPlatform([TargetPlatform.android]) &&
           await launchTvKeyboardAndroid(
             tvIp: event.ip,
@@ -106,6 +128,17 @@ class ReceiveController {
             tvPin: tvInputRequest['pin'] as String?,
           );
       _logger.info('TV keyboard launch requested: $launched (${event.info.alias})');
+      unawaited(
+        writeTvInputDiagnosticLog(
+          'phone_launch_result',
+          fields: {
+            'requestId': requestId,
+            'sessionId': sessionId,
+            'launched': launched,
+            'platformAndroid': checkPlatform([TargetPlatform.android]),
+          },
+        ),
+      );
       _answerControlRequest(
         sessionId: sessionId,
         destinationDirectory: destinationDir,
@@ -114,6 +147,21 @@ class ReceiveController {
       return;
     }
 
+    if (tvInputRequest != null || controlFileReceived) {
+      unawaited(
+        writeTvInputDiagnosticLog(
+          'phone_control_rejected',
+          fields: {
+            'requestId': requestId,
+            'sessionId': sessionId,
+            'reason': tvInputRequest == null ? 'control_decode_failed' : (fingerprintMatch ? 'launch_not_available' : 'fingerprint_mismatch'),
+          },
+        ),
+      );
+    }
+    final settings = server.ref.read(settingsProvider);
+    final destinationDir = settings.destination ?? await getDefaultDestinationDirectory();
+    final cacheDir = await getCacheDirectory();
     _logger.info('Session Id: $sessionId');
     _logger.info('Destination Directory: $destinationDir');
 
@@ -264,6 +312,8 @@ class ReceiveController {
     // ignore: use_build_context_synchronously, unawaited_futures
     Routerino.context.push(() => ReceivePage(receiveProvider));
   }
+
+  String _fingerprintPrefix(String value) => value.length <= 12 ? value : value.substring(0, 12);
 
   void _answerControlRequest({
     required String sessionId,

@@ -14,6 +14,7 @@ import 'package:localsend_app/provider/http_provider.dart';
 import 'package:localsend_app/provider/selection/selected_sending_files_provider.dart';
 import 'package:localsend_app/provider/settings_provider.dart';
 import 'package:localsend_app/util/message_preview.dart';
+import 'package:localsend_app/util/tv_input_diagnostic_log.dart';
 import 'package:localsend_app/widget/dialogs/pin_dialog.dart';
 import 'package:localsend_isolates/isolate.dart';
 import 'package:localsend_isolates/model/device.dart';
@@ -89,11 +90,31 @@ class SendNotifier extends Notifier<Map<String, SendSessionState>> {
     required Device target,
     required List<CrossFile> files,
     required bool background,
+    String? diagnosticTag,
   }) async {
+    final diagnostic = diagnosticTag?.startsWith('tv-input:') == true;
+    final diagnosticRequestId = diagnostic ? diagnosticTag!.substring('tv-input:'.length) : null;
+    if (diagnostic) {
+      unawaited(
+        writeTvInputDiagnosticLog(
+          'tv_send_start_session',
+          fields: {
+            'requestId': diagnosticRequestId,
+            'targetIp': target.ip,
+            'targetPort': target.port,
+            'targetAlias': target.alias,
+            'targetFingerprint': target.fingerprint.length <= 12 ? target.fingerprint : target.fingerprint.substring(0, 12),
+            'fileCount': files.length,
+            'background': background,
+          },
+        ),
+      );
+    }
     // Pinned to the device the user picked, so the request is not sent at all
     // if someone else answers on that address.
     final client = ref.read(httpProvider).pinnedTo(target.fingerprint);
     final sessionId = _uuid.v4();
+    _logTvInputDiagnostic(diagnosticRequestId, 'tv_send_session_created', {'sessionId': sessionId});
     final createChecksums = ref.read(settingsProvider).createChecksums;
 
     // The ids are assigned upfront, so the checksums calculated below
@@ -163,6 +184,7 @@ class SendNotifier extends Notifier<Map<String, SendSessionState>> {
     // The files are read and hashed in Rust, one file after another.
     final hashes = <String, String>{};
     if (createChecksums) {
+      _logTvInputDiagnostic(diagnosticRequestId, 'tv_send_hash_begin', {'sessionId': sessionId});
       final hashCancelToken = rust_cancel.createCancellationToken();
       _hashCancelTokens[sessionId] = hashCancelToken;
       try {
@@ -229,6 +251,7 @@ class SendNotifier extends Notifier<Map<String, SendSessionState>> {
       state: (_) => requestState,
     );
 
+    _logTvInputDiagnostic(diagnosticRequestId, 'tv_send_prepare_request_build', {'sessionId': sessionId});
     final originDevice = ref.read(deviceFullInfoProvider);
     final requestDto = rust_model.PrepareUploadRequestDto(
       info: rust_model.RegisterDto(
@@ -257,6 +280,13 @@ class SendNotifier extends Notifier<Map<String, SendSessionState>> {
       do {
         invalidPin = false;
         try {
+          _logTvInputDiagnostic(diagnosticRequestId, 'tv_send_prepare_upload_begin', {
+            'sessionId': sessionId,
+            'targetIp': target.ip,
+            'targetPort': target.port,
+            'protocol': target.https ? 'https' : 'http',
+            'pinAttempt': pin != null,
+          });
           response = await client.prepareUpload(
             protocol: target.getProtocolType(),
             ip: target.ip!,
@@ -271,9 +301,19 @@ class SendNotifier extends Notifier<Map<String, SendSessionState>> {
           // Every answered request is reported: a failure observed in the
           // meantime (e.g. while the PIN dialog was open) must be overwritten.
           _reportOutbound(target);
+          _logTvInputDiagnostic(diagnosticRequestId, 'tv_send_prepare_upload_response', {
+            'sessionId': sessionId,
+            'status': response?.statusCode,
+            'remoteSessionId': response?.response?.sessionId,
+          });
         } on rust_http.RsHttpClientError_StatusCode catch (e) {
           // Declined, busy, wrong PIN, ...: the peer answered, so it was reached.
           _reportOutbound(target);
+          _logTvInputDiagnostic(diagnosticRequestId, 'tv_send_prepare_upload_status_error', {
+            'sessionId': sessionId,
+            'status': e.status,
+            'errorType': e.runtimeType,
+          });
           switch (e.status) {
             case 401:
               invalidPin = true;
@@ -345,6 +385,11 @@ class SendNotifier extends Notifier<Map<String, SendSessionState>> {
               return;
           }
         } catch (e) {
+          _logTvInputDiagnostic(diagnosticRequestId, 'tv_send_prepare_upload_exception', {
+            'sessionId': sessionId,
+            'errorType': e.runtimeType,
+            'unreachable': e is rust_http.RsHttpClientError_Unreachable,
+          });
           if (e is rust_http.RsHttpClientError_Unreachable) {
             // Only a request without any response says that the address
             // cannot be dialed; a canceled request does not.
@@ -368,6 +413,7 @@ class SendNotifier extends Notifier<Map<String, SendSessionState>> {
     }
 
     if (response == null) {
+      _logTvInputDiagnostic(diagnosticRequestId, 'tv_send_no_prepare_response', {'sessionId': sessionId});
       return;
     }
 
@@ -408,6 +454,11 @@ class SendNotifier extends Notifier<Map<String, SendSessionState>> {
       }
     }
 
+    _logTvInputDiagnostic(diagnosticRequestId, 'tv_send_prepare_accepted', {
+      'sessionId': sessionId,
+      'remoteSessionId': response.response?.sessionId,
+      'acceptedFileCount': fileMap.length,
+    });
     if (fileMap.isEmpty) {
       // receiver has nothing selected
       state = state.updateSession(
@@ -865,6 +916,11 @@ class SendNotifier extends Notifier<Map<String, SendSessionState>> {
     _prepareUploadCancelTokens.clear();
     state = {};
     ref.notifier(fileTransferProvider).removeAllSessions();
+  }
+
+  void _logTvInputDiagnostic(String? requestId, String event, [Map<String, Object?> fields = const {}]) {
+    if (requestId == null) return;
+    unawaited(writeTvInputDiagnosticLog(event, fields: {'requestId': requestId, ...fields}));
   }
 
   void setBackground(String sessionId, bool background) {
