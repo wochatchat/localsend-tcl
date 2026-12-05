@@ -5,13 +5,12 @@ import android.content.Context
 import android.content.Intent
 
 /**
- * Relaunches LocalSend after the device booted so that the TV can receive files
- * without the App being opened explicitly.
+ * Starts LocalSend after the device booted so that the TV can receive files
+ * without the user opening the app first.
  *
- * Starting activities from BOOT_COMPLETED is restricted on phones since Android 10,
- * but is usually allowed on Android TV (where there is no overlay permission model).
- * If the activity cannot be started, we still start the keep-alive service so that the
- * process is at least pinned (the server itself starts once the user opens the app).
+ * The boot entry uses MainActivity's transparent one-pixel mode. This gives the
+ * Flutter/Rust server a host without putting the full receive UI above the TV's
+ * current app. A normal launcher start expands the same activity to full screen.
  */
 class BootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
@@ -21,7 +20,8 @@ class BootReceiver : BroadcastReceiver() {
         }
 
         val launch = Intent(context, MainActivity::class.java).apply {
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_EXCLUDE_FROM_RECENTS)
+            putExtra(MainActivity.EXTRA_KEEP_ALIVE_WINDOW, true)
         }
         try {
             context.startActivity(launch)

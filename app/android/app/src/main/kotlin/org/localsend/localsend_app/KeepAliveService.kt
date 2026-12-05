@@ -24,8 +24,8 @@ import java.util.Locale
  * running in the Dart engine) alive while the activity is in the background.
  *
  * This is mainly for Android TV, where the App should receive files without being opened
- * explicitly: after boot, [BootReceiver] relaunches the activity as a background task and
- * this service pins the process so OEM task killers leave it alone.
+ * explicitly: after boot, [BootReceiver] starts MainActivity in transparent one-pixel
+ * mode and this service pins the process so OEM task killers leave it alone.
  *
  * While the service runs it also holds three network locks (TV only):
  * - a multicast lock, so the WiFi driver keeps delivering the UDP discovery packets
@@ -52,19 +52,19 @@ class KeepAliveService : Service() {
 
         // BOOT_COMPLETED may arrive before the system is ready to start activities,
         // and some TV ROMs silently drop the attempt made by [BootReceiver]. Retry
-        // once from here, but never steal the foreground from an already visible app.
+        // once from here in the same transparent mode. A sticky service restart also
+        // needs to recreate the Flutter host, otherwise the Rust receive server is gone.
         val fromBoot = intent?.getBooleanExtra(EXTRA_FROM_BOOT, false) == true
-        // A null intent means the process was killed and the sticky service was
-        // restarted: the Dart engine (and with it the receive server) is gone, so
-        // the activity has to be relaunched to bring the server back up.
-        if (isTv(this) && !bootRetryScheduled && (fromBoot || intent == null)) {
+        val processWasRestarted = intent == null
+        if (isTv(this) && !bootRetryScheduled && (fromBoot || processWasRestarted)) {
             bootRetryScheduled = true
             Handler(Looper.getMainLooper()).postDelayed({
                 bootRetryScheduled = false
                 if (isRunning && !MainActivity.activityInForeground) {
                     try {
                         val launch = Intent(this, MainActivity::class.java)
-                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_EXCLUDE_FROM_RECENTS)
+                            .putExtra(MainActivity.EXTRA_KEEP_ALIVE_WINDOW, true)
                         startActivity(launch)
                     } catch (e: Exception) {
                         // Background activity start blocked; the user can open the app manually.

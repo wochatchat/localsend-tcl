@@ -66,6 +66,16 @@ Future<bool> getSystemAnimationsStatusAndroid() async {
   return await _methodChannel.invokeMethod('isAnimationsEnabled') ?? true;
 }
 
+/// True when Android started the transparent one-pixel host after boot.
+Future<bool> get isKeepAliveWindowAndroid async {
+  try {
+    return await _methodChannel.invokeMethod<bool>('isKeepAliveWindow') ?? false;
+  } catch (e) {
+    _logger.warning('Could not read keep-alive window mode', e);
+    return false;
+  }
+}
+
 /// Requests the "Nearby devices" permission gating local network access on Android 17+.
 /// Returns true when granted or when running on an older Android version.
 Future<bool> requestLocalNetworkPermissionAndroid() async {

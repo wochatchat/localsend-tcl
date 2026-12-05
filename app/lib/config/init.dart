@@ -206,6 +206,8 @@ Future<void> postInit(BuildContext context, Ref ref, bool appStart) async {
   await updateSystemOverlayStyle(context);
 
   if (checkPlatform([TargetPlatform.android])) {
+    final keepAliveWindow = await isKeepAliveWindowAndroid;
+
     // On some TVs, requesting a high refresh rate can trigger HDMI resync and blank the display when entering or leaving the app.
     // https://github.com/localsend/localsend/issues/3452
     if (!ref.read(tvProvider)) {
@@ -222,7 +224,9 @@ Future<void> postInit(BuildContext context, Ref ref, bool appStart) async {
 
     // TV: progress and keep-alive notifications are the primary feedback while
     // receiving in the background. A no-op below Android 13 and when already granted.
-    if (ref.read(tvProvider)) {
+    // The boot-time one-pixel host must not open a permission dialog above another app;
+    // the first normal full-screen launch requests these permissions instead.
+    if (ref.read(tvProvider) && !keepAliveWindow) {
       try {
         await Permission.notification.request();
       } catch (e) {
@@ -231,8 +235,8 @@ Future<void> postInit(BuildContext context, Ref ref, bool appStart) async {
     }
 
     // Android 17+ blocks multicast discovery and LAN connections until this permission is granted,
-    // so ask before the server and discovery start.
-    final localNetworkGranted = await requestLocalNetworkPermissionAndroid();
+    // so ask before the server and discovery start during a normal visible launch.
+    final localNetworkGranted = keepAliveWindow ? true : await requestLocalNetworkPermissionAndroid();
     if (!localNetworkGranted) {
       _logger.warning('Local network permission denied. Discovery and transfers may not work.');
       if (context.mounted) {

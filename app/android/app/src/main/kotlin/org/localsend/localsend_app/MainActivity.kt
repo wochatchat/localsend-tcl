@@ -12,9 +12,14 @@ import android.database.Cursor
 import android.media.MediaScannerConnection
 import android.net.Uri
 import android.os.Build
+import android.os.Bundle
 import android.os.Environment
 import android.provider.DocumentsContract
 import android.provider.Settings
+import android.graphics.Color
+import android.graphics.drawable.ColorDrawable
+import android.view.Gravity
+import android.view.WindowManager
 import android.widget.Toast
 import android.webkit.MimeTypeMap
 import io.flutter.embedding.android.FlutterActivity
@@ -41,6 +46,60 @@ private const val API_LEVEL_ANDROID_17 = 37
 
 class MainActivity : FlutterActivity() {
     private var pendingResult: MethodChannel.Result? = null
+    private var keepAliveWindow = false
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        keepAliveWindow = savedInstanceState?.getBoolean(EXTRA_KEEP_ALIVE_WINDOW)
+            ?: intent?.getBooleanExtra(EXTRA_KEEP_ALIVE_WINDOW, false)
+            ?: false
+        super.onCreate(savedInstanceState)
+        if (keepAliveWindow) {
+            configureKeepAliveWindow()
+        } else {
+            restoreFullScreenWindow()
+        }
+    }
+
+    override fun onDestroy() {
+        if (activityInForeground) {
+            activityInForeground = false
+        }
+        super.onDestroy()
+    }
+
+    private fun configureKeepAliveWindow() {
+        window.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
+        window.setDimAmount(0f)
+        window.addFlags(
+            WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
+                WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS
+        )
+        window.attributes = window.attributes.apply {
+            width = 1
+            height = 1
+            gravity = Gravity.TOP or Gravity.START
+        }
+    }
+
+    private fun restoreFullScreenWindow() {
+        window.clearFlags(
+            WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
+                WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS
+        )
+        window.setBackgroundDrawable(null)
+        window.attributes = window.attributes.apply {
+            width = WindowManager.LayoutParams.MATCH_PARENT
+            height = WindowManager.LayoutParams.MATCH_PARENT
+            gravity = Gravity.CENTER
+        }
+        window.decorView.setBackgroundColor(Color.TRANSPARENT)
+        window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
+    }
+
     private var pendingPermissionResult: MethodChannel.Result? = null
 
     /// share_handler drops share intents arriving via onNewIntent while the Dart side
@@ -52,6 +111,15 @@ class MainActivity : FlutterActivity() {
     private var shareIntentReady = false
 
     override fun onNewIntent(intent: Intent) {
+        setIntent(intent)
+        if (intent.getBooleanExtra(EXTRA_KEEP_ALIVE_WINDOW, false)) {
+            keepAliveWindow = true
+            configureKeepAliveWindow()
+        } else if (keepAliveWindow) {
+            keepAliveWindow = false
+            restoreFullScreenWindow()
+        }
+
         if (!shareIntentReady && (intent.action == Intent.ACTION_SEND || intent.action == Intent.ACTION_SEND_MULTIPLE)) {
             pendingShareIntents.add(intent)
             return
@@ -95,6 +163,8 @@ class MainActivity : FlutterActivity() {
         /// whether the delayed boot-time activity relaunch may take the foreground.
         @Volatile
         var activityInForeground: Boolean = false
+
+        const val EXTRA_KEEP_ALIVE_WINDOW = "org.localsend.localsend_app.KEEP_ALIVE_WINDOW"
 
         fun withNewEngine(): NewEngineIntentBuilder {
             return NewEngineIntentBuilder(MainActivity::class.java)
@@ -154,6 +224,10 @@ class MainActivity : FlutterActivity() {
 
                 "isAnimationsEnabled" -> {
                     result.success(isAnimationsEnabled())
+                }
+
+                "isKeepAliveWindow" -> {
+                    result.success(keepAliveWindow)
                 }
 
                 "getDownloadsDirectory" -> {
