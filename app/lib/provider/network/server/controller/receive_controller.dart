@@ -96,7 +96,7 @@ class ReceiveController {
     // when encryption is disabled.
     final senderFingerprint = event.certFingerprint ?? event.info.fingerprint;
 
-    final tvInputRequest = decodeTvInputRequest(event.files.values);
+    final tvInputRequest = decodeTvInputRequest(event.files.values.map((file) => file.toDart()));
     if (tvInputRequest != null && tvInputRequest['tv'] == senderFingerprint) {
       final launched = checkPlatform([TargetPlatform.android]) &&
           await launchTvKeyboardAndroid(
